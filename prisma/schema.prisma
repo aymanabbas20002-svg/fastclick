@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  DEPARTMENT_MANAGER
+  SUPPORT
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum ServiceType {
+  MOBILE_RECHARGE
+  MOBILE_BUNDLE
+  INTERNET
+  BILL_PAYMENT
+  OTHER
+}
+
+enum OrderStatus {
+  CREATED
+  PAYMENT_PENDING
+  PAID
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentGateway {
+  PAYMOB
+  CASHIER
+  MANUAL
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum WalletEntryType {
+  CREDIT
+  DEBIT
+  REVERSAL
+  ADJUSTMENT
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  code      String   @unique @db.VarChar(32)
+  name      String   @db.VarChar(120)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users  User[]
+  orders RechargeOrder[]
+
+  @@index([isActive, name])
+}
+
+model User {
+  id           String     @id @default(cuid())
+  fullName     String     @db.VarChar(160)
+  phone        String     @unique @db.VarChar(24)
+  passwordHash String     @db.VarChar(255)
+  role         UserRole   @default(CUSTOMER)
+  status       UserStatus @default(PENDING)
+  departmentId String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  department        Department?        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  wallet            Wallet?
+  orders            RechargeOrder[]
+  walletEntries     WalletEntry[]
+  paymentTransactions PaymentTransaction[]
+  auditEvents       AuditEvent[]
+
+  @@index([departmentId, role, status])
+  @@index([createdAt])
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  currency  String   @default("EGP") @db.Char(3)
+  balance   Decimal  @default(0) @db.Decimal(14, 2)
+  version   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  entries WalletEntry[]
+
+  @@index([currency])
+}
+
+model WalletEntry {
+  id             String          @id @default(cuid())
+  walletId       String
+  userId         String
+  type           WalletEntryType
+  amount         Decimal         @db.Decimal(14, 2)
+  balanceBefore  Decimal         @db.Decimal(14, 2)
+  balanceAfter   Decimal         @db.Decimal(14, 2)
+  idempotencyKey String          @unique @db.VarChar(128)
+  orderId        String?
+  note           String?         @db.VarChar(500)
+  createdAt      DateTime        @default(now())
+
+  wallet Wallet        @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  user   User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order  RechargeOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt])
+  @@index([userId, createdAt])
+  @@index([orderId])
+}
+
+model ServiceProvider {
+  id        String   @id @default(cuid())
+  code      String   @unique @db.VarChar(48)
+  name      String   @db.VarChar(120)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  services Service[]
+
+  @@index([isActive, name])
+}
+
+model Service {
+  id         String      @id @default(cuid())
+  providerId String
+  code       String      @unique @db.VarChar(64)
+  name       String      @db.VarChar(160)
+  type       ServiceType
+  isActive   Boolean     @default(true)
+  config     Json?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  provider ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  orders   RechargeOrder[]
+
+  @@index([providerId, type, isActive])
+}
+
+model RechargeOrder {
+  id               String      @id @default(cuid())
+  userId           String
+  departmentId     String?
+  serviceId        String
+  targetPhone      String      @db.VarChar(24)
+  amount           Decimal     @db.Decimal(14, 2)
+  currency         String      @default("EGP") @db.Char(3)
+  status           OrderStatus @default(CREATED)
+  idempotencyKey   String      @unique @db.VarChar(128)
+  providerReference String?    @unique @db.VarChar(128)
+  failureCode      String?     @db.VarChar(80)
+  failureMessage   String?     @db.VarChar(500)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  user                 User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  department           Department?          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  service              Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  paymentTransactions PaymentTransaction[]
+  walletEntries       WalletEntry[]
+
+  @@index([userId, createdAt])
+  @@index([departmentId, createdAt])
+  @@index([status, createdAt])
+  @@index([serviceId, createdAt])
+}
+
+model PaymentTransaction {
+  id               String        @id @default(cuid())
+  orderId          String
+  userId           String
+  gateway          PaymentGateway
+  status           PaymentStatus @default(INITIATED)
+  amount           Decimal       @db.Decimal(14, 2)
+  currency         String        @default("EGP") @db.Char(3)
+  gatewayReference String?       @db.VarChar(160)
+  idempotencyKey   String        @unique @db.VarChar(128)
+  sanitizedData    Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  order RechargeOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  user  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([gateway, gatewayReference])
+  @@index([orderId, status])
+  @@index([userId, createdAt])
+  @@index([gateway, status, createdAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(128)
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+}
