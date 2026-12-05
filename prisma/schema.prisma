@@ -7,59 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole {
-  CUSTOMER
-  DEPARTMENT_MANAGER
-  SUPPORT
-  ADMIN
-}
-
-enum UserStatus {
-  ACTIVE
-  SUSPENDED
-  PENDING
-}
-
-enum ServiceType {
-  MOBILE_RECHARGE
-  MOBILE_BUNDLE
-  INTERNET
-  BILL_PAYMENT
-  OTHER
-}
-
-enum OrderStatus {
-  CREATED
-  PAYMENT_PENDING
-  PAID
-  PROCESSING
-  COMPLETED
-  FAILED
-  CANCELLED
-  REFUNDED
-}
-
-enum PaymentGateway {
-  PAYMOB
-  CASHIER
-  MANUAL
-}
-
-enum PaymentStatus {
-  INITIATED
-  PENDING
-  SUCCEEDED
-  FAILED
-  CANCELLED
-  REFUNDED
-}
-
-enum WalletEntryType {
-  CREDIT
-  DEBIT
-  REVERSAL
-  ADJUSTMENT
-}
+enum UserRole { CUSTOMER DEPARTMENT_MANAGER SUPPORT ADMIN }
+enum UserStatus { ACTIVE SUSPENDED PENDING }
+enum ServiceType { MOBILE_RECHARGE MOBILE_BUNDLE INTERNET BILL_PAYMENT OTHER }
+enum OrderStatus { CREATED PAYMENT_PENDING PAID PROCESSING COMPLETED FAILED CANCELLED REFUNDED }
+enum PaymentGateway { PAYMOB CASHIER MANUAL }
+enum PaymentStatus { INITIATED PENDING SUCCEEDED FAILED CANCELLED REFUNDED }
+enum WalletEntryType { CREDIT DEBIT REVERSAL ADJUSTMENT }
 
 model Department {
   id        String   @id @default(cuid())
@@ -68,10 +22,8 @@ model Department {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
-  users  User[]
-  orders RechargeOrder[]
-
+  users     User[]
+  orders    RechargeOrder[]
   @@index([isActive, name])
 }
 
@@ -85,16 +37,13 @@ model User {
   departmentId String?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
-
-  department        Department?        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  wallet            Wallet?
-  orders            RechargeOrder[]
-  walletEntries     WalletEntry[]
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  wallet Wallet?
+  orders RechargeOrder[]
+  walletEntries WalletEntry[]
   paymentTransactions PaymentTransaction[]
-  auditEvents       AuditEvent[]
-
+  auditEvents AuditEvent[]
   @@index([departmentId, role, status])
-  @@index([createdAt])
 }
 
 model Wallet {
@@ -105,11 +54,8 @@ model Wallet {
   version   Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
-  user    User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  entries WalletEntry[]
-
-  @@index([currency])
+  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  entries   WalletEntry[]
 }
 
 model WalletEntry {
@@ -124,14 +70,11 @@ model WalletEntry {
   orderId        String?
   note           String?         @db.VarChar(500)
   createdAt      DateTime        @default(now())
-
-  wallet Wallet        @relation(fields: [walletId], references: [id], onDelete: Restrict)
-  user   User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  user   User @relation(fields: [userId], references: [id], onDelete: Restrict)
   order  RechargeOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
-
   @@index([walletId, createdAt])
   @@index([userId, createdAt])
-  @@index([orderId])
 }
 
 model ServiceProvider {
@@ -141,10 +84,7 @@ model ServiceProvider {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
-  services Service[]
-
-  @@index([isActive, name])
+  services  Service[]
 }
 
 model Service {
@@ -157,39 +97,34 @@ model Service {
   config     Json?
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
-
   provider ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  orders   RechargeOrder[]
-
+  orders RechargeOrder[]
   @@index([providerId, type, isActive])
 }
 
 model RechargeOrder {
-  id               String      @id @default(cuid())
-  userId           String
-  departmentId     String?
-  serviceId        String
-  targetPhone      String      @db.VarChar(24)
-  amount           Decimal     @db.Decimal(14, 2)
-  currency         String      @default("EGP") @db.Char(3)
-  status           OrderStatus @default(CREATED)
-  idempotencyKey   String      @unique @db.VarChar(128)
-  providerReference String?    @unique @db.VarChar(128)
-  failureCode      String?     @db.VarChar(80)
-  failureMessage   String?     @db.VarChar(500)
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
-
-  user                 User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  department           Department?          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  service              Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  id                String      @id @default(cuid())
+  userId            String
+  departmentId      String?
+  serviceId         String
+  targetPhone       String      @db.VarChar(24)
+  amount            Decimal     @db.Decimal(14, 2)
+  currency          String      @default("EGP") @db.Char(3)
+  status            OrderStatus @default(CREATED)
+  idempotencyKey    String      @unique @db.VarChar(128)
+  providerReference String?     @unique @db.VarChar(128)
+  failureCode       String?     @db.VarChar(80)
+  failureMessage    String?     @db.VarChar(500)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  user       User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  service    Service     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   paymentTransactions PaymentTransaction[]
   walletEntries       WalletEntry[]
-
   @@index([userId, createdAt])
   @@index([departmentId, createdAt])
   @@index([status, createdAt])
-  @@index([serviceId, createdAt])
 }
 
 model PaymentTransaction {
@@ -205,14 +140,11 @@ model PaymentTransaction {
   sanitizedData    Json?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
-
   order RechargeOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
   user  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-
   @@unique([gateway, gatewayReference])
   @@index([orderId, status])
   @@index([userId, createdAt])
-  @@index([gateway, status, createdAt])
 }
 
 model AuditEvent {
@@ -223,9 +155,7 @@ model AuditEvent {
   entityId   String?  @db.VarChar(128)
   details    Json?
   createdAt  DateTime @default(now())
-
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
-
   @@index([actorId, createdAt])
   @@index([entityType, entityId, createdAt])
 }
